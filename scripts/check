@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+
+test -s README.md
+test -s LICENSE
