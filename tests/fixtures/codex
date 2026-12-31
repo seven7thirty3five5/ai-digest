@@ -146,6 +146,7 @@ emit("item.completed", item={
 if scenario == "malformed_event":
     print("{")
 if scenario == "incomplete_turn":
+    emit("item.completed", item={"id": "last", "type": "reasoning", "text": "Finishing"})
     sys.exit(0)
 if scenario == "search_error":
     emit("turn.failed", error={"message": "search failed"})
