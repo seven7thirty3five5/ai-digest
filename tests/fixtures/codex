@@ -93,6 +93,18 @@ def emit(event_type, **fields):
 
 emit("thread.started", thread_id="offline")
 emit("turn.started")
+if scenario == "reconnect":
+    emit(
+        "error",
+        message="Reconnecting... 1/5 (stream disconnected before completion: "
+        "Transport error: network error: error decoding response body)",
+    )
+if scenario in ("transport_warning", "unexpected_error_item"):
+    severity = "warning" if scenario == "transport_warning" else "error"
+    emit("item.completed", item={
+        "id": "transport", "type": "error", "severity": severity,
+        "message": "Falling back from WebSockets to HTTPS transport.",
+    })
 wrapper = {"id": "exec", "type": "tool_call", "tool": "exec"}
 emit("item.started", item=wrapper)
 emit("item.started", item={
@@ -133,6 +145,9 @@ if scenario == "malformed_event":
 if scenario == "incomplete_turn":
     sys.exit(0)
 if scenario == "search_error":
+    emit("turn.failed", error={"message": "search failed"})
+    sys.exit(1)
+if scenario == "unexpected_error":
     emit("error", message="search failed")
 emit("turn.completed", usage={"input_tokens": 1, "output_tokens": 1})
 if scenario == "cli_error":

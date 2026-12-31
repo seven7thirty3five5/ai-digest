@@ -100,10 +100,16 @@ def read_draft(stream):
         exec_searched = False
         for event in events[2:-1]:
             event_type = event["type"]
+            if event_type == "error" and re.match(
+                r"Reconnecting\.\.\. \d+/\d+(?: |$)", event.get("message", "")
+            ):
+                continue
             if event_type not in ("item.started", "item.updated", "item.completed"):
                 raise ValueError
             item = event["item"]
             item_type = item["type"]
+            if event_type == "item.completed" and item_type == "error" and item.get("severity") == "warning":
+                continue
             # Some Codex models run web search through an exec tool envelope.
             if item_type == "tool_call" and item.get("tool") == "exec":
                 call_id = item["id"]

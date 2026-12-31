@@ -66,6 +66,14 @@ class DigestTest(unittest.TestCase):
         run = self.run_digest("invocation")
         self.assertEqual(run.returncode, 0, run.stderr)
 
+    def test_recovered_connection_publishes_a_valid_edition(self):
+        for scenario in ("reconnect", "transport_warning"):
+            with self.subTest(scenario=scenario):
+                run = self.run_digest(scenario)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                edition = Path(run.stdout.strip())
+                self.assertIn("## Profiling tool adds local traces", edition.read_text())
+
     def test_failures_preserve_the_previous_edition(self):
         run = self.run_digest("mixed")
         self.assertEqual(run.returncode, 0, run.stderr)
@@ -79,7 +87,9 @@ class DigestTest(unittest.TestCase):
             ("malformed_draft", "invalid or incomplete"),
             ("malformed_event", "invalid or incomplete"),
             ("incomplete_turn", "invalid or incomplete"),
-            ("search_error", "invalid or incomplete"),
+            ("search_error", "Codex live search failed"),
+            ("unexpected_error", "invalid or incomplete"),
+            ("unexpected_error_item", "invalid or incomplete"),
             ("empty_exec", "invalid or incomplete"),
             ("unexpected_tool", "invalid or incomplete"),
             ("command_execution", "invalid or incomplete"),
