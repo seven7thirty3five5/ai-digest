@@ -105,12 +105,21 @@ if scenario in ("transport_warning", "unexpected_error_item"):
         "id": "transport", "type": "error", "severity": severity,
         "message": "Falling back from WebSockets to HTTPS transport.",
     })
-wrapper = {"id": "exec", "type": "tool_call", "tool": "exec"}
+empty_wrapper = {"id": "extra", "type": "tool_call", "tool": "exec"}
+if scenario == "exec_before_search":
+    emit("item.started", item=empty_wrapper)
+    emit("item.completed", item=empty_wrapper)
+wrapper = {
+    "id": "exec", "type": "tool_call",
+    "tool": "other" if scenario == "unexpected_tool" else "exec",
+}
 emit("item.started", item=wrapper)
 emit("item.started", item={
     "id": "broad", "type": "web_search", "call_id": "exec-broad",
     "query": "", "action": {"type": "other"},
 })
+if scenario == "wait_for_search":
+    emit("item.completed", item=wrapper)
 title = "Trace tool"
 if scenario == "unicode_result":
     title = "Trace\u2028tool\u2029release\u0085discussion"
@@ -121,13 +130,13 @@ emit("item.completed", item={
         {"url": hn, "title": title}, {"url": forum}, {"url": hn + "#comment"},
     ],
 })
-emit("item.completed", item=wrapper)
+if scenario == "wait_for_search":
+    emit("item.completed", item={"id": "wait", "type": "tool_call", "tool": "wait"})
+else:
+    emit("item.completed", item=wrapper)
 if scenario == "empty_exec":
-    extra = {"id": "extra", "type": "tool_call", "tool": "exec"}
-    emit("item.started", item=extra)
-    emit("item.completed", item=extra)
-if scenario == "unexpected_tool":
-    emit("item.completed", item={"id": "extra", "type": "tool_call", "tool": "other"})
+    emit("item.started", item=empty_wrapper)
+    emit("item.completed", item=empty_wrapper)
 if scenario in ("command_execution", "file_change", "mcp_tool_call"):
     emit("item.completed", item={"id": "extra", "type": scenario})
 if scenario != "query_only":

@@ -80,6 +80,14 @@ class DigestTest(unittest.TestCase):
         contents = self.read_edition()
         self.assertIn("[Discussion](<https://news.ycombinator.com/item?id=123>)", contents)
 
+    def test_tool_wrappers_allow_ordinary_search_sequences(self):
+        for scenario in ("exec_before_search", "empty_exec", "wait_for_search"):
+            with self.subTest(scenario=scenario):
+                run = self.run_digest(scenario)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                edition = Path(run.stdout.strip()).read_text()
+                self.assertIn("[Discussion](<https://news.ycombinator.com/item?id=123>)", edition)
+
     def test_failures_preserve_the_previous_edition(self):
         run = self.run_digest("mixed")
         self.assertEqual(run.returncode, 0, run.stderr)
@@ -96,7 +104,6 @@ class DigestTest(unittest.TestCase):
             ("search_error", "Codex live search failed"),
             ("unexpected_error", "invalid or incomplete"),
             ("unexpected_error_item", "invalid or incomplete"),
-            ("empty_exec", "invalid or incomplete"),
             ("unexpected_tool", "invalid or incomplete"),
             ("command_execution", "invalid or incomplete"),
             ("file_change", "invalid or incomplete"),
