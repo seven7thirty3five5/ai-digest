@@ -35,10 +35,15 @@ function renderEdition(source) {
     sections.at(-1).push(token);
   }
 
-  const [lead, ...stories] = sections.map((section) =>
-    markdown.renderer.render(section, markdown.options, {}),
-  );
-  return { lead, stories };
+  const [lead, ...stories] = sections;
+  const render = (section) => markdown.renderer.render(section, markdown.options, {});
+  return {
+    lead: render(lead),
+    stories: stories.map((story) => ({
+      headline: render(story.slice(0, 3)),
+      body: render(story.slice(3)),
+    })),
+  };
 }
 
 const dateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
