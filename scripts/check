@@ -3,3 +3,4 @@ set -eu
 
 test -s README.md
 test -s LICENSE
+python3 tests/test_digest.py
