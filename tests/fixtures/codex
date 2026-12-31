@@ -88,7 +88,7 @@ if scenario == "untrusted_markup":
 
 
 def emit(event_type, **fields):
-    print(json.dumps({"type": event_type, **fields}))
+    print(json.dumps({"type": event_type, **fields}, ensure_ascii=False))
 
 
 emit("thread.started", thread_id="offline")
@@ -111,11 +111,14 @@ emit("item.started", item={
     "id": "broad", "type": "web_search", "call_id": "exec-broad",
     "query": "", "action": {"type": "other"},
 })
+title = "Trace tool"
+if scenario == "unicode_result":
+    title = "Trace\u2028tool\u2029release\u0085discussion"
 emit("item.completed", item={
     "id": "broad", "type": "web_search", "call_id": "exec-broad",
     "action": {"type": "search", "query": "AI builder discussion"},
     "results": [] if scenario == "query_only" else [
-        {"url": hn}, {"url": forum}, {"url": hn + "#comment"},
+        {"url": hn, "title": title}, {"url": forum}, {"url": hn + "#comment"},
     ],
 })
 emit("item.completed", item=wrapper)

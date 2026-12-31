@@ -87,7 +87,8 @@ def is_web_url(value):
 
 def read_draft(stream):
     try:
-        events = [json.loads(line) for line in stream.decode("utf-8").splitlines()]
+        lines = stream.decode("utf-8").removesuffix("\n").split("\n")
+        events = [json.loads(line) for line in lines]
         if not events or any(not isinstance(event, dict) for event in events):
             raise ValueError
         types = [event.get("type") for event in events]

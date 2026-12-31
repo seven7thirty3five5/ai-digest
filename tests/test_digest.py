@@ -74,6 +74,12 @@ class DigestTest(unittest.TestCase):
                 edition = Path(run.stdout.strip())
                 self.assertIn("## Profiling tool adds local traces", edition.read_text())
 
+    def test_unicode_separators_in_web_results(self):
+        run = self.run_digest("unicode_result")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        contents = self.read_edition()
+        self.assertIn("[Discussion](<https://news.ycombinator.com/item?id=123>)", contents)
+
     def test_failures_preserve_the_previous_edition(self):
         run = self.run_digest("mixed")
         self.assertEqual(run.returncode, 0, run.stderr)
