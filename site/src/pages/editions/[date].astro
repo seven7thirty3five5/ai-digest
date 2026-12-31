@@ -1,0 +1,14 @@
+---
+import Layout from '../../Layout.astro';
+import Edition from '../../Edition.astro';
+import { editions } from '../../editions.js';
+
+export function getStaticPaths() {
+  return editions.map((edition) => ({ params: { date: edition.date }, props: { edition } }));
+}
+
+const { edition } = Astro.props;
+---
+<Layout title={edition.label}>
+  <Edition edition={edition} />
+</Layout>

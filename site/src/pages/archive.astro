@@ -1,0 +1,12 @@
+---
+import Layout from '../Layout.astro';
+import { editionPath, editions } from '../editions.js';
+---
+<Layout title="Archive" current="archive">
+  <h1 class="archive-title">Archive</h1>
+  {editions.length ? <ul class="edition-list">
+    {editions.map(({ date, label }) => (
+      <li><a href={editionPath(date)}><time datetime={date}>{label}</time></a></li>
+    ))}
+  </ul> : <p>No editions yet</p>}
+</Layout>

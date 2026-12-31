@@ -1,0 +1,9 @@
+---
+import { editionPath } from './editions.js';
+
+const { edition, latest = false } = Astro.props;
+---
+<h1><time datetime={edition.date}>{edition.label}</time></h1>
+{latest && <a class="permalink" href={editionPath(edition.date)}>Edition permalink</a>}
+<div class="edition-lead" set:html={edition.lead} />
+{edition.stories.map((story) => <article class="story" set:html={story} />)}

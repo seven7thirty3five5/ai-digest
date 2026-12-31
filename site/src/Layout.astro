@@ -1,0 +1,29 @@
+---
+import { demo, sitePath } from './editions.js';
+import './editorial.css';
+
+const { title, current } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} · AI Digest</title>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="shell masthead">
+        <a class="brand" href={sitePath()}>AI Digest</a>
+        <nav aria-label="Editions">
+          <a href={sitePath()} aria-current={current === 'latest' ? 'page' : undefined}>Latest</a>
+          <a href={sitePath('archive/')} aria-current={current === 'archive' ? 'page' : undefined}>Archive</a>
+        </nav>
+      </div>
+    </header>
+    {demo && <div class="sample"><p class="shell">Sample edition data</p></div>}
+    <main>
+      <slot />
+    </main>
+  </body>
+</html>

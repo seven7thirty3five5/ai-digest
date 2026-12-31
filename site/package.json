@@ -1,0 +1,17 @@
+{
+  "name": "ai-digest-reader",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
+    "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "astro": "^7.5.5",
+    "markdown-it": "^15.3.0"
+  }
+}

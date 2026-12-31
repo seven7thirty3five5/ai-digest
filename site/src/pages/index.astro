@@ -1,0 +1,10 @@
+---
+import Layout from '../Layout.astro';
+import Edition from '../Edition.astro';
+import { editions } from '../editions.js';
+
+const latest = editions[0];
+---
+<Layout title={latest?.label ?? 'Latest'} current="latest">
+  {latest ? <Edition edition={latest} latest /> : <h1>No editions yet</h1>}
+</Layout>
