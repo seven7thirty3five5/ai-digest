@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+import argparse
+import html
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from urllib.parse import parse_qs, urldefrag, urlsplit
+
+
+class DigestError(Exception):
+    pass
+
+
+UTC_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+CODEX_OPTIONS = [
+    "--no-daemon", "-a", "never", "exec",
+    "--web-search", "live", "--sandbox", "read-only", "--ephemeral",
+    "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
+    "--json", "--color", "never", "--no-subagents", "--no-read-memories",
+    "--disable", "shell_tool", "--disable", "hooks", "--disable", "apps",
+    "--disable", "plugins", "--disable", "skill_mcp_dependency_install",
+    "-c", "mcp_servers={}",
+    "-c", 'model_provider="openai"', "-c", 'forced_login_method="chatgpt"',
+    "-",
+]
+# Inherit the default credential store and its keyring connection, without
+# forwarding model-provider credentials or endpoint overrides.
+CODEX_ENV = (
+    "HOME", "PATH", "USER", "LOGNAME", "LANG", "LC_ALL",
+    "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS",
+)
+
+
+def run_codex(prompt):
+    env = {key: os.environ[key] for key in CODEX_ENV if key in os.environ}
+    binary = shutil.which("codex")
+    if binary is None:
+        raise DigestError("Install the Codex CLI and sign in with ChatGPT using codex login.")
+    binary = str(Path(binary).absolute())
+
+    with tempfile.TemporaryDirectory(prefix="ai-digest-", dir="/tmp") as scratch:
+        try:
+            status = subprocess.run(
+                [binary, "--no-daemon", "login", "status"], cwd=scratch, env=env,
+                stdin=subprocess.DEVNULL, capture_output=True, timeout=10,
+            )
+        except subprocess.TimeoutExpired:
+            raise DigestError("Codex login status timed out.") from None
+        if status.returncode or (status.stdout + status.stderr).strip() != b"Logged in using ChatGPT":
+            raise DigestError("Sign in with ChatGPT using codex login, then run the digest again.")
+        try:
+            result = subprocess.run(
+                [binary, *CODEX_OPTIONS], cwd=scratch, env=env,
+                input=prompt.encode("utf-8"), capture_output=True, timeout=120,
+            )
+        except subprocess.TimeoutExpired:
+            raise DigestError("Codex live search timed out.") from None
+        if result.returncode:
+            raise DigestError(
+                "Codex live search failed. Check CLI compatibility, live search access, "
+                "and your ChatGPT sign-in with codex login status."
+            )
+        return result.stdout
+
+
+def is_web_url(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[!-~]+", value):
+        return False
+    if any(char in value for char in '<>"\\'):
+        return False
+    try:
+        parts = urlsplit(value)
+        return (
+            parts.scheme in ("https", "http") and bool(parts.hostname)
+            and parts.username is None and parts.port != 0
+        )
+    except ValueError:
+        return False
+
+
+def read_draft(stream):
+    try:
+        events = [json.loads(line) for line in stream.decode("utf-8").splitlines()]
+        if not events or any(not isinstance(event, dict) for event in events):
+            raise ValueError
+        types = [event.get("type") for event in events]
+        if types[:2] != ["thread.started", "turn.started"] or types[-1] != "turn.completed":
+            raise ValueError
+
+        observed = set()
+        draft = None
+        for event in events[2:-1]:
+            event_type = event["type"]
+            if event_type not in ("item.started", "item.updated", "item.completed"):
+                raise ValueError
+            item = event["item"]
+            item_type = item["type"]
+            if item_type not in ("web_search", "agent_message", "reasoning"):
+                raise ValueError
+            if event_type != "item.completed":
+                continue
+            if item_type == "web_search":
+                action = item.get("action") or {}
+                if action.get("type") == "open_page" and is_web_url(action.get("url")):
+                    observed.add(action["url"])
+                for result in item.get("results") or []:
+                    if is_web_url(result.get("url")):
+                        observed.add(result["url"])
+            if item_type == "agent_message" and item.get("phase") in (None, "final_answer"):
+                draft = item["text"]
+
+        if not observed:
+            raise DigestError("Codex returned no observable web result or opened page URLs.")
+        return json.loads(draft), observed
+    except (AttributeError, KeyError, TypeError, ValueError):
+        raise DigestError("Codex returned an invalid or incomplete event stream or draft.") from None
+
+
+def clean_text(value):
+    if not isinstance(value, str):
+        raise ValueError
+    text = " ".join(value.split())
+    if not text or not text.isprintable():
+        raise ValueError
+    # Escape Markdown and break autolink syntax in text that came from the model.
+    text = re.sub(r'([\\`*_{}\[\]()<>|~!@&#])', r'\\\1', text)
+    return re.sub(r'(?i)(https?:|www\.)(?=\S)', lambda m: m[0][:-1] + "\\" + m[0][-1], text)
+
+
+def require_url(url, observed):
+    if not is_web_url(url) or url not in observed:
+        raise DigestError("A citation URL is missing, invalid, or absent from web-tool evidence.")
+    return url
+
+
+def validate_draft(draft, observed, start, end):
+    try:
+        candidates = draft["stories"]
+        if not isinstance(candidates, list) or len(candidates) > 5:
+            raise ValueError
+
+        stories = []
+        seen_titles = set()
+        seen_discussions = set()
+        for candidate in candidates:
+            title = clean_text(candidate["title"])
+            summary = clean_text(candidate["summary"])
+            discussions = candidate["discussions"]
+            sources = candidate["primary_sources"]
+            if not isinstance(discussions, list) or not discussions or not isinstance(sources, list):
+                raise ValueError
+
+            urls = []
+            for discussion in discussions:
+                url = require_url(discussion.get("url"), observed)
+                timestamp = datetime.strptime(discussion["discussed_at"], UTC_FORMAT).replace(
+                    tzinfo=timezone.utc
+                )
+                if not start <= timestamp <= end:
+                    raise DigestError("A cited discussion is outside the edition's time window.")
+                urls.append(url)
+            sources = [require_url(url, observed) for url in sources]
+
+            title_key = re.sub(r"[\W_]+", "", title.casefold())
+            discussion_keys = {urldefrag(url).url for url in urls}
+            if title_key in seen_titles or seen_discussions.intersection(discussion_keys):
+                continue
+            seen_titles.add(title_key)
+            seen_discussions.update(discussion_keys)
+            stories.append((title, summary, list(dict.fromkeys(urls)), list(dict.fromkeys(sources))))
+        return stories
+    except (AttributeError, KeyError, TypeError, ValueError):
+        raise DigestError("Codex returned a draft with invalid story fields.") from None
+
+
+def coverage_note(stories):
+    hn = False
+    x = False
+    for _, _, discussions, _ in stories:
+        for url in discussions:
+            parts = urlsplit(url)
+            if parts.hostname == "news.ycombinator.com" and parts.path == "/item":
+                hn |= any(item_id.isdigit() for item_id in parse_qs(parts.query).get("id", []))
+            if parts.hostname in ("x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"):
+                x |= bool(re.search(r"/status/\d+(?:/|$)", parts.path))
+    return " ".join(
+        f"{name} discussion evidence is included." if covered else
+        f"No usable {name} discussion evidence in this edition."
+        for name, covered in (("Hacker News", hn), ("X", x))
+    )
+
+
+def links(urls, label):
+    return [
+        f"[{label if len(urls) == 1 else f'{label} {number}'}](<{html.escape(url, quote=False)}>)"
+        for number, url in enumerate(urls, start=1)
+    ]
+
+
+def render(stories, start, end):
+    lines = [
+        f"# AI Digest · {end.date()}", "",
+        f"Window (UTC): {start.strftime(UTC_FORMAT)} to {end.strftime(UTC_FORMAT)}.", "",
+        coverage_note(stories), "",
+    ]
+    if not stories:
+        lines.extend(["No qualifying discussions in this window.", ""])
+    for title, summary, discussions, sources in stories:
+        evidence = links(discussions, "Discussion") + links(sources, "Primary source")
+        lines.extend([f"## {title}", "", summary, "", " · ".join(evidence), ""])
+    return "\n".join(lines)
+
+
+def publish(directory, day, markdown):
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / f"{day}.md"
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=directory, prefix=".digest-", delete=False
+    ) as staging:
+        temp_path = Path(staging.name)
+        try:
+            staging.write(markdown)
+            staging.close()
+            temp_path.replace(target)
+        finally:
+            temp_path.unlink(missing_ok=True)
+    return target
+
+
+def main():
+    end = datetime.now(timezone.utc).replace(microsecond=0)
+    start = end - timedelta(hours=24)
+    parser = argparse.ArgumentParser(description="Generate one AI digest edition using Codex live search.")
+    parser.add_argument("--output-dir", required=True, type=Path)
+    args = parser.parse_args()
+
+    try:
+        template = Path(__file__).with_name("digest-prompt.txt").read_text(encoding="utf-8")
+        prompt = template.format(start=start.strftime(UTC_FORMAT), end=end.strftime(UTC_FORMAT))
+        draft, observed = read_draft(run_codex(prompt))
+        stories = validate_draft(draft, observed, start, end)
+        target = publish(args.output_dir, end.date(), render(stories, start, end))
+    except DigestError as error:
+        parser.exit(1, f"digest: {error}\n")
+    except OSError:
+        parser.exit(1, "digest: Could not run Codex or read or write a local file.\n")
+    print(target)
+
+
+if __name__ == "__main__":
+    main()
