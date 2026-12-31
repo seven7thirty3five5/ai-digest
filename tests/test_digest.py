@@ -80,6 +80,11 @@ class DigestTest(unittest.TestCase):
             ("malformed_event", "invalid or incomplete"),
             ("incomplete_turn", "invalid or incomplete"),
             ("search_error", "invalid or incomplete"),
+            ("empty_exec", "invalid or incomplete"),
+            ("unexpected_tool", "invalid or incomplete"),
+            ("command_execution", "invalid or incomplete"),
+            ("file_change", "invalid or incomplete"),
+            ("mcp_tool_call", "invalid or incomplete"),
             ("cli_error", "Codex live search failed"),
             ("api_login", "Sign in with ChatGPT"),
         ):

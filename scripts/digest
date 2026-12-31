@@ -25,6 +25,7 @@ CODEX_OPTIONS = [
     "--json", "--color", "never", "--no-subagents", "--no-read-memories",
     "--disable", "shell_tool", "--disable", "hooks", "--disable", "apps",
     "--disable", "plugins", "--disable", "skill_mcp_dependency_install",
+    "--disable", "view_image", "--disable", "image_generation",
     "-c", "mcp_servers={}",
     "-c", 'model_provider="openai"', "-c", 'forced_login_method="chatgpt"',
     "-",
@@ -95,17 +96,34 @@ def read_draft(stream):
 
         observed = set()
         draft = None
+        active_exec = None
+        exec_searched = False
         for event in events[2:-1]:
             event_type = event["type"]
             if event_type not in ("item.started", "item.updated", "item.completed"):
                 raise ValueError
             item = event["item"]
             item_type = item["type"]
+            # Some Codex models run web search through an exec tool envelope.
+            if item_type == "tool_call" and item.get("tool") == "exec":
+                call_id = item["id"]
+                if not isinstance(call_id, str) or not call_id:
+                    raise ValueError
+                if event_type == "item.started" and active_exec is None:
+                    active_exec = call_id
+                    exec_searched = False
+                elif event_type == "item.completed" and call_id == active_exec and exec_searched:
+                    active_exec = None
+                else:
+                    raise ValueError
+                continue
             if item_type not in ("web_search", "agent_message", "reasoning"):
                 raise ValueError
             if event_type != "item.completed":
                 continue
             if item_type == "web_search":
+                if active_exec is not None:
+                    exec_searched = True
                 action = item.get("action") or {}
                 if action.get("type") == "open_page" and is_web_url(action.get("url")):
                     observed.add(action["url"])
@@ -115,6 +133,8 @@ def read_draft(stream):
             if item_type == "agent_message" and item.get("phase") in (None, "final_answer"):
                 draft = item["text"]
 
+        if active_exec is not None:
+            raise ValueError
         if not observed:
             raise DigestError("Codex returned no observable web result or opened page URLs.")
         return json.loads(draft), observed

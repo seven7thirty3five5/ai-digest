@@ -28,7 +28,10 @@ if scenario == "invocation":
     assert args[:4] == ["--no-daemon", "-a", "never", "exec"]
     assert ("--sandbox", "read-only") in pairs
     assert ("--web-search", "live") in pairs
-    for feature in ("shell_tool", "hooks", "plugins", "apps", "skill_mcp_dependency_install"):
+    for feature in (
+        "shell_tool", "hooks", "plugins", "apps", "skill_mcp_dependency_install",
+        "view_image", "image_generation",
+    ):
         assert ("--disable", feature) in pairs
     for setting in ("mcp_servers={}", 'model_provider="openai"', 'forced_login_method="chatgpt"'):
         assert ("-c", setting) in pairs
@@ -90,13 +93,28 @@ def emit(event_type, **fields):
 
 emit("thread.started", thread_id="offline")
 emit("turn.started")
+wrapper = {"id": "exec", "type": "tool_call", "tool": "exec"}
+emit("item.started", item=wrapper)
+emit("item.started", item={
+    "id": "broad", "type": "web_search", "call_id": "exec-broad",
+    "query": "", "action": {"type": "other"},
+})
 emit("item.completed", item={
-    "id": "broad", "type": "web_search",
+    "id": "broad", "type": "web_search", "call_id": "exec-broad",
     "action": {"type": "search", "query": "AI builder discussion"},
     "results": [] if scenario == "query_only" else [
         {"url": hn}, {"url": forum}, {"url": hn + "#comment"},
     ],
 })
+emit("item.completed", item=wrapper)
+if scenario == "empty_exec":
+    extra = {"id": "extra", "type": "tool_call", "tool": "exec"}
+    emit("item.started", item=extra)
+    emit("item.completed", item=extra)
+if scenario == "unexpected_tool":
+    emit("item.completed", item={"id": "extra", "type": "tool_call", "tool": "other"})
+if scenario in ("command_execution", "file_change", "mcp_tool_call"):
+    emit("item.completed", item={"id": "extra", "type": scenario})
 if scenario != "query_only":
     emit("item.completed", item={
         "id": "hn", "type": "web_search",
