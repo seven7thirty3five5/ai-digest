@@ -2,6 +2,40 @@
 
 A daily digest for AI builders covering models, tools, practical research, and how people build with AI.
 
+## Read the digest locally
+
+Use Node 24. Install the reader's dependencies from the repository root.
+
+```sh
+npm --prefix site ci
+```
+
+Build and preview the bundled sample editions on your machine.
+
+```sh
+DIGEST_DEMO=1 npm --prefix site run build
+npm --prefix site run preview -- --host 127.0.0.1
+```
+
+Open http://127.0.0.1:4321/ for the latest edition. The archive lists every edition with a dated permalink. Stop the preview with `npm --prefix site run preview -- stop`.
+
+To build from existing editions, use the absolute path to the directory containing your `YYYY-MM-DD.md` files.
+
+```sh
+DIGEST_EDITIONS_DIR="$PWD/editions" npm --prefix site run build
+```
+
+Set one of `DIGEST_DEMO=1` and `DIGEST_EDITIONS_DIR` per build. The reader uses regular dated files directly inside the selected directory. It writes static HTML and CSS to `site/dist/`.
+
+The default base path is `/`. To serve the reader at a subpath, use the same `DIGEST_BASE_PATH` for build and preview. The base path works with either input mode.
+
+```sh
+DIGEST_DEMO=1 DIGEST_BASE_PATH=/ai-digest npm --prefix site run build
+DIGEST_BASE_PATH=/ai-digest npm --prefix site run preview -- --host 127.0.0.1
+```
+
+Open http://127.0.0.1:4321/ai-digest/. On a static file host, mount the contents of `site/dist/` at the configured base path and serve each directory's `index.html`.
+
 ## Generate an edition locally
 
 Use Python 3.11 or newer and a compatible Codex CLI (tested with 0.180.0). The runner uses the CLI's default local ChatGPT credential store and requires live web search access. Run `codex login` interactively if you need to sign in with ChatGPT. Live runs use your ChatGPT plan allowance.
@@ -16,7 +50,9 @@ The digest searches public discussions broadly, with separate searches for Hacke
 
 ## Verify offline
 
-From the repository root, run `./scripts/check`. All digest tests use the checked-in fake Codex binary and require no sign-in. To inspect example editions, run the following from the same directory.
+From the repository root, run `npm --prefix site ci` and then `./scripts/check`. The check runs the generator tests with the fake Codex binary and builds the static reader against test data. Once dependencies are installed, the check needs no network access or sign-in.
+
+To inspect example editions from the generator, run the following from the same directory.
 
 ```sh
 digest_example=$(mktemp -d)
